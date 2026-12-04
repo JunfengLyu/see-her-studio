@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-runtime="static">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f6f2">
-  <meta name="description" content="中国电影史课程 AIGC 项目《看见她们》的声音吻合与画面吻合演示。">
+  <meta name="theme-color" content="#f6f3ec">
+  <meta name="description" content="《看见她们》中国电影史课程项目，探索经典电影的角色声音与画面质感。">
   <title>看见她们 · 音画工作台</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
@@ -13,99 +13,175 @@
   <header class="mast">
     <div class="wrap mast-inner">
       <a class="brand" href="./"><span aria-hidden="true">◐</span> 看见她们</a>
-      <nav aria-label="页面导航">
-        <a href="#method">实验</a>
-        <a href="https://github.com/JunfengLyu/see-her-studio">GitHub</a>
-      </nav>
+      <div class="mast-links">
+        <span id="site-edition">公开演示</span>
+        <a href="https://github.com/JunfengLyu/see-her-studio">GitHub <span aria-hidden="true">↗</span></a>
+      </div>
     </div>
   </header>
 
   <main class="wrap">
     <section class="hero" aria-labelledby="title">
       <div class="hero-copy">
-        <p class="course">中国电影史 · AIGC 课程项目</p>
+        <p class="course">中国电影史 · 课程作品</p>
         <h1 id="title">看见她们<span>。</span></h1>
-        <p class="intro">用同一段窗边独白，对照经典电影的角色音色与画面质感。</p>
-        <div class="switch" role="group" aria-label="吻合方式">
+        <p class="intro">选择经典电影里的角色音色，<br>或为片段匹配母片的画面质感。</p>
+        <a class="hero-link" href="#studio">进入音画工作台 <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="reel" aria-label="电影剧照轮播">
+        <div class="reel-slides">
+          <img class="reel-slide active" src="media/frame-lantern.jpg" alt="《大红灯笼高高挂》中的颂莲和红灯笼" width="1000" height="560">
+          <img class="reel-slide" src="media/frame-mood.jpg" alt="《花样年华》中的苏丽珍" width="1000" height="560" aria-hidden="true">
+          <img class="reel-slide" src="media/frame-spring.jpg" alt="《小城之春》中的城墙与玉纹" width="1000" height="560" aria-hidden="true">
+          <img class="reel-slide" src="media/frame-river.jpg" alt="《一江春水向东流》中的素芬" width="1000" height="560" aria-hidden="true">
+        </div>
+        <figcaption class="reel-caption">
+          <div class="reel-title"><span id="reel-film">《大红灯笼高高挂》</span><span id="reel-year">1991</span></div>
+          <div class="reel-actions">
+            <div class="reel-stops" role="group" aria-label="切换剧照">
+              <button type="button" class="active" aria-label="大红灯笼高高挂" aria-pressed="true"></button>
+              <button type="button" aria-label="花样年华" aria-pressed="false"></button>
+              <button type="button" aria-label="小城之春" aria-pressed="false"></button>
+              <button type="button" aria-label="一江春水向东流" aria-pressed="false"></button>
+            </div>
+            <button class="reel-pause" type="button" id="pause-reel" aria-label="暂停轮播">Ⅱ</button>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="studio" id="studio" aria-labelledby="studio-title">
+      <div class="section-head">
+        <h2 id="studio-title">音画工作台</h2>
+        <div class="mode-switch" role="group" aria-label="吻合方式">
           <button class="selected" type="button" id="voice-mode" aria-pressed="true">声音吻合</button>
           <button type="button" id="picture-mode" aria-pressed="false">画面吻合</button>
         </div>
       </div>
-      <figure class="hero-frame">
-        <img src="media/monologue.jpg" alt="窗边独白试片中手捧茶盏的女子" width="1100" height="618">
-        <figcaption>窗边独白 · AIGC 试片</figcaption>
-      </figure>
-    </section>
-
-    <section class="studio" aria-label="音画对照">
-      <div class="panel viewer">
-        <div class="panel-head"><h2>试片对照</h2><span id="result-name" aria-live="polite">玉纹 · OpenVoice V2</span></div>
-        <video id="player" controls playsinline preload="metadata" src="media/voice-2-yuwen.mp4"
-               poster="media/monologue.jpg" width="960" height="540"></video>
-        <div class="viewer-actions">
-          <div class="switch" role="group" aria-label="对照版本">
-            <button type="button" id="original" aria-pressed="false">原始试片</button>
-            <button class="selected" type="button" id="processed" aria-pressed="true">吻合结果</button>
+      <div class="upload-frame">
+        <input id="file" type="file" accept="video/*,.mkv,.mpeg,.mpg" hidden>
+        <button class="drop-target" type="button" id="pick-file">
+          <span class="upload-plus" aria-hidden="true"></span>
+          <span class="upload-title">上传影片</span>
+          <span class="upload-hint">拖放片段或点击选择 · MP4、MOV、WebM</span>
+        </button>
+        <div id="input-preview" class="input-preview" hidden>
+          <video id="input-video" controls playsinline preload="metadata" aria-label="上传影片预览"></video>
+          <div class="preview-tools">
+            <span id="file-name"></span>
+            <button type="button" class="text-button" id="change-file">更换影片</button>
           </div>
-          <a class="download" id="download" href="media/voice-2-yuwen.mp4" download>下载结果 MP4</a>
         </div>
-        <p id="play-error" class="note" role="alert" hidden></p>
+      </div>
+      <div class="upload-footer">
+        <span id="upload-note">影片在浏览器内预览。即时推理在本地工作台运行。</span>
+        <button class="text-button" id="use-demo" type="button">使用内置试片</button>
+      </div>
+      <p class="feedback" id="feedback" role="status" hidden></p>
+
+      <section class="voice-pane" id="voice-options" aria-labelledby="roles-title">
+        <div class="section-head">
+          <h2 id="roles-title">选择角色</h2>
+          <fieldset class="language" id="language">
+            <legend>台词语言</legend>
+            <label><input type="radio" name="language" value="zh" checked><span>国语</span></label>
+            <label><input type="radio" name="language" value="yue"><span>粤语</span></label>
+          </fieldset>
+        </div>
+        <div class="role-gallery" role="group" aria-label="目标角色">
+          <button class="role selected" data-role="spring" type="button" aria-pressed="true">
+            <img src="media/role-spring.jpg" alt="" width="480" height="640">
+            <span class="role-caption"><strong>玉纹</strong><span>《小城之春》· 1948</span></span>
+          </button>
+          <button class="role" data-role="river" type="button" aria-pressed="false">
+            <img src="media/role-river.jpg" alt="" width="480" height="640">
+            <span class="role-caption"><strong>素芬</strong><span>《一江春水向东流》· 1947</span></span>
+          </button>
+          <button class="role" data-role="lantern" type="button" aria-pressed="false">
+            <img src="media/role-lantern.jpg" alt="" width="480" height="640">
+            <span class="role-caption"><strong>颂莲</strong><span>《大红灯笼高高挂》· 1991</span></span>
+          </button>
+          <button class="role" data-role="mood" type="button" aria-pressed="false">
+            <img src="media/role-mood.jpg" alt="" width="480" height="640">
+            <span class="role-caption"><strong>苏丽珍</strong><span>《花样年华》· 2000</span></span>
+          </button>
+        </div>
+        <p class="language-note" id="language-note" hidden></p>
+        <section id="dialogue" class="dialogue" aria-labelledby="lines-title" hidden>
+          <div class="section-head">
+            <h3 id="lines-title">选择要替换的台词</h3>
+            <button class="text-button" type="button" id="retain-line" hidden>保留所选台词原声</button>
+          </div>
+          <div id="lines" role="group" aria-label="台词"></div>
+          <p id="assign-note" class="language-note" hidden>点选角色剧照，为当前台词指定音色。</p>
+          <button id="play-line" class="text-button" type="button">试听所选台词</button>
+        </section>
+      </section>
+
+      <section id="picture-options" class="picture-pane" aria-labelledby="film-label" hidden>
+        <div class="section-head">
+          <h2 id="film-label">参考影片</h2>
+        </div>
+        <label for="film" class="visually-hidden">参考影片</label>
+        <select id="film">
+          <option value="spring">《小城之春》· 黑白</option>
+          <option value="goddess">《神女》· 黑白</option>
+          <option value="river">《一江春水向东流》· 黑白</option>
+          <option value="lantern">《大红灯笼高高挂》· 彩色</option>
+          <option value="mood">《花样年华》· 彩色</option>
+        </select>
+        <label id="look-strength" class="look-strength" hidden>画面吻合强度 <output id="strength-value">65%</output>
+          <input type="range" id="strength" min="0" max="100" value="65">
+        </label>
+      </section>
+
+      <div class="submit-row" id="submit-row" hidden>
+        <button class="primary" type="button" id="process">查看吻合结果</button>
       </div>
 
-      <div class="panel settings">
-        <div id="voice-options">
-          <h2>对白与角色</h2>
-          <fieldset class="lines">
-            <legend>选择要替换的台词</legend>
-            <label><input type="radio" name="line" value="1"><span>一天一天的过。<small>00:06.0–00:07.2</small></span></label>
-            <label><input type="radio" name="line" value="2" checked><span>我却不知道在等什么。<small>00:08.9–00:10.6</small></span></label>
-          </fieldset>
-          <label class="control" for="role">目标角色</label>
-          <select id="role">
-            <option value="yuwen">玉纹 · 小城之春</option>
-            <option value="sufen">素芬 · 一江春水向东流</option>
-            <option value="songlian">颂莲 · 大红灯笼高高挂</option>
-            <option value="sulizhen">苏丽珍 · 花样年华</option>
-          </select>
-          <label class="control" for="engine">生成模型</label>
-          <select id="engine">
-            <option value="teacher">OpenVoice V2 教师</option>
-            <option value="sample">抽样蒸馏学生</option>
-            <option value="full">全片目录蒸馏学生</option>
-          </select>
-          <p id="engine-note" class="note">玉纹的第二句同时提供教师和两个蒸馏学生版本。</p>
-          <button class="action" id="play-line" type="button">播放所选台词</button>
+      <section class="output" id="output" aria-labelledby="result-title" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="result-title">吻合结果</h2>
+            <p id="result-note" class="language-note"></p>
+          </div>
+          <a class="primary" id="download" download>下载 MP4</a>
         </div>
-        <div id="picture-options" hidden>
-          <h2>母片画面</h2>
-          <label class="control" for="film">参考影片</label>
-          <select id="film">
-            <option value="spring">小城之春 · 黑白</option>
-            <option value="goddess">神女 · 黑白</option>
-            <option value="river">一江春水向东流 · 黑白</option>
-            <option value="lantern">大红灯笼高高挂 · 彩色</option>
-            <option value="mood">花样年华 · 彩色</option>
-          </select>
-          <p class="note">匹配明暗、灰阶或色彩与颗粒。五个版本来自同一段试片，保留镜头构图和动作。</p>
-          <button class="action" id="play-picture" type="button">播放画面</button>
+        <video id="result-video" controls playsinline preload="metadata" aria-label="生成结果预览"></video>
+        <div class="compare" role="group" aria-label="对照版本">
+          <button type="button" id="compare-input" aria-pressed="false">原始影片</button>
+          <button type="button" id="compare-output" class="selected" aria-pressed="true">吻合结果</button>
         </div>
-        <p class="scope">公开页播放预生成试片。自带片段的上传、识别和即时处理在本地工作台运行。</p>
-      </div>
+      </section>
     </section>
 
-    <section class="panel method" id="method" aria-labelledby="method-title">
-      <h2 id="method-title">实验与复现</h2>
-      <div class="method-grid">
-        <div>
-          <h3>角色音色蒸馏</h3>
-          <p>四部有声片共提取约 503.7 分钟音轨，获得 5,515 个说话区间。用 640 个配对训练的时序卷积学生，在 44 个留出配对上的潜空间 MSE 为 0.289，恒等基线为 0.759。</p>
-        </div>
-        <div>
-          <h3>参考母片的画面质感</h3>
-          <p>按镜头匹配亮度分布、色度和颗粒。原始实验输出保留 1280×720、361 帧和原音频码流。网页视频为播放用转码版本。</p>
-        </div>
+    <div class="research-gate">
+      <button type="button" class="research-toggle" id="research-toggle" aria-controls="research" aria-expanded="false">
+        <span>模型与实验</span><span class="down-arrow" aria-hidden="true">↓</span>
+      </button>
+    </div>
+
+    <section class="research" id="research" aria-labelledby="research-title" tabindex="-1" hidden>
+      <div class="section-head"><h2 id="research-title">模型与实验</h2></div>
+      <ol class="pipeline" aria-label="声音吻合架构">
+        <li><strong>对白识别</strong><span>分离说话人，再按国语或粤语转写。</span></li>
+        <li><strong>音色条件</strong><span>聚合角色参考，提取目标音色向量。</span></li>
+        <li><strong>潜空间转换</strong><span>用 OpenVoice V2 转换并生成对白。</span></li>
+        <li><strong>对齐与混音</strong><span>复核粤语字词，按台词时码回填。</span></li>
+      </ol>
+      <h3 class="training-title">训练与验证</h3>
+      <p class="research-summary">从四部有声片提取 503.7 分钟音轨，得到 5,515 个说话区间。全片目录版用 640 个配对训练，在 44 个留出配对上的标准化潜空间 MSE 为 0.289，恒等基线为 0.759。工作台固定使用 OpenVoice V2 教师，依据是它在现有单句对照中获得最高的目标角色相似度。</p>
+      <div class="figures">
+        <figure>
+          <img src="media/voice-waveform.png" alt="原声和玉纹换声后的波形，阴影标出第二句台词的替换区间" width="1152" height="636" loading="lazy">
+          <figcaption><strong>同一句台词的波形</strong><span>阴影为实际替换区间，原声和输出使用同一时间轴。</span></figcaption>
+        </figure>
+        <figure>
+          <img src="media/latent-distribution.png" alt="44 个留出配对上，恒等基线、抽样学生与全片目录学生的潜变量误差分布" width="1152" height="636" loading="lazy">
+          <figcaption><strong>留出配对的潜变量误差分布</strong><span>每个点表示一个留出配对，比较目标为教师输出。</span></figcaption>
+        </figure>
       </div>
-      <a class="text-link" href="https://github.com/JunfengLyu/see-her-studio#readme">查看架构、开源依赖与本地运行说明</a>
+      <a class="text-link" href="https://github.com/JunfengLyu/see-her-studio#readme">架构公式、训练流程与复现说明 ↗</a>
     </section>
   </main>
 </body>

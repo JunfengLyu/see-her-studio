@@ -1,104 +1,391 @@
-const byId = id => document.getElementById(id);
-const player = byId("player");
-const engine = byId("engine");
-const startEnd = {1: [5.971, 7.196], 2: [8.873, 10.588]};
-const roleNames = {yuwen: "玉纹", sufen: "素芬", songlian: "颂莲", sulizhen: "苏丽珍"};
-const engines = {teacher: "OpenVoice V2", sample: "抽样蒸馏学生", full: "全片目录蒸馏学生"};
-let mode = "voice";
-let view = "processed";
-let pauseAt = null;
-let pendingMetadata = null;
+const $ = id => document.getElementById(id);
+const isLocal = document.documentElement.dataset.runtime === "local";
+const roles = {spring:["玉纹","yuwen"], river:["素芬","sufen"], lantern:["颂莲","songlian"], mood:["苏丽珍","sulizhen"]};
+const sampleLines = [
+  {id:"1", text:"一天一天的过。", start:5.971, end:7.196, cluster:1, language:"zh", overlap:0},
+  {id:"2", text:"我却不知道在等什么。", start:8.873, end:10.588, cluster:1, language:"zh", overlap:0}
+];
+const sourceVideo = $("input-video");
+const resultVideo = $("result-video");
+const cards = [...document.querySelectorAll("[data-role]")];
+const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const state = {
+  mode:"voice", language:"zh", file:null, demo:false, objectUrl:null, sourceUrl:null,
+  job:null, library:null, rows:[], active:null, role:"spring", assignments:{},
+  pending:false, result:null, compare:"output"
+};
+let stopTime = null;
 
-const line = () => document.querySelector('input[name="line"]:checked').value;
-
-function selectButton(button, active) {
-  button.classList.toggle("selected", active);
-  button.setAttribute("aria-pressed", String(active));
+function pressed(button, on) {
+  button.classList.toggle("selected", on);
+  button.setAttribute("aria-pressed", String(on));
 }
 
-function changeMedia(path, position, shouldPlay) {
-  if (pendingMetadata) player.removeEventListener("loadedmetadata", pendingMetadata);
-  const ready = () => {
-    pendingMetadata = null;
-    player.currentTime = Math.max(0, Math.min(position, player.duration || 0));
-    if (shouldPlay) player.play().catch(() => {});
-  };
-  const changed = player.getAttribute("src") !== path;
-  if (!changed && player.readyState >= 1) {
-    ready();
+function notice(message = "") {
+  $("feedback").textContent = message;
+  $("feedback").hidden = !message;
+}
+
+function formatTime(seconds) {
+  const m = String(Math.floor(seconds / 60)).padStart(2,"0");
+  const s = (seconds % 60).toFixed(1).padStart(4,"0");
+  return m + ":" + s;
+}
+
+function displayInput(url, name = "") {
+  state.sourceUrl = url;
+  $("pick-file").hidden = !!url;
+  $("input-preview").hidden = !url;
+  $("file-name").textContent = name;
+  if (url && sourceVideo.getAttribute("src") !== url) sourceVideo.src = url;
+}
+
+function activeRow() {
+  return state.rows.find(row => row.id === state.active);
+}
+
+function roleReady(id) {
+  return !isLocal || !!state.library?.find(r => r.id === id)?.voice_ready;
+}
+
+function updateLines() {
+  const holder = $("lines");
+  holder.replaceChildren();
+  $("dialogue").hidden = state.mode !== "voice" || state.rows.length === 0;
+  for (const row of state.rows) {
+    const entry = document.createElement("button");
+    entry.type = "button";
+    entry.className = "line";
+    entry.disabled = state.pending;
+    const copy = document.createElement("span");
+    copy.textContent = row.text;
+    const detail = document.createElement("small");
+    detail.textContent = formatTime(row.start) + "–" + formatTime(row.end) +
+      " · 说话人 " + row.cluster + (row.language === "yue" ? " · 粤语" : "");
+    copy.append(detail);
+    const assigned = document.createElement("span");
+    assigned.className = "assigned";
+    assigned.textContent = row.overlap > .2 ? "多声重叠" : roles[state.assignments[row.id]]?.[0] || "";
+    entry.append(copy, assigned);
+    pressed(entry, row.id === state.active);
+    entry.addEventListener("click", () => {
+      state.active = row.id;
+      if (state.assignments[row.id]) state.role = state.assignments[row.id];
+      draw();
+      holder.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    });
+    holder.append(entry);
+  }
+}
+
+function setRows(rows) {
+  state.rows = rows || [];
+  const available = state.rows.filter(row => row.overlap <= .2);
+  state.active = (state.demo && available[1] ? available[1] : available[0] || state.rows[0])?.id || null;
+  state.assignments = {};
+}
+
+function draw() {
+  const voice = state.mode === "voice";
+  const row = activeRow();
+  pressed($("voice-mode"), voice);
+  pressed($("picture-mode"), !voice);
+  $("voice-options").hidden = !voice;
+  $("picture-options").hidden = voice;
+  $("look-strength").hidden = !isLocal;
+  for (const id of ["voice-mode","picture-mode","change-file","use-demo","pick-file","language","film","strength"]) {
+    $(id).disabled = state.pending;
+  }
+  for (const card of cards) {
+    pressed(card, card.dataset.role === state.role && (!isLocal || !row || !!state.assignments[row.id]));
+    card.disabled = state.pending || !roleReady(card.dataset.role);
+  }
+  const chosenEdit = Object.keys(state.assignments).length > 0;
+  $("assign-note").hidden = !isLocal || !row || !!state.assignments[row.id];
+  $("retain-line").hidden = !isLocal || !row || !state.assignments[row.id];
+  $("play-line").disabled = !row || state.pending;
+  $("language-note").hidden = state.language !== "yue";
+  $("language-note").textContent = isLocal
+    ? "按粤语识别原台词，换声后复核转写。"
+    : "粤语识别与转写复核在本地工作台运行。内置试片为国语。";
+  const hasInput = !!state.sourceUrl;
+  const canRun = isLocal ? !!state.job && (!voice || chosenEdit) : state.demo;
+  $("submit-row").hidden = !hasInput || (!isLocal && !state.demo);
+  $("process").disabled = !canRun || state.pending;
+  $("process").textContent = isLocal ? (voice ? "生成换声影片" : "生成画面吻合影片") : "查看吻合结果";
+  $("output").hidden = !state.result;
+  updateLines();
+}
+
+function clearOutput() {
+  state.result = null;
+  resultVideo.pause();
+  resultVideo.removeAttribute("src");
+  resultVideo.load();
+}
+
+function resetJob() {
+  state.job = null;
+  setRows([]);
+  clearOutput();
+}
+
+async function request(path, options) {
+  const reply = await fetch(path, options);
+  const body = await reply.json();
+  if (!reply.ok) throw new Error(body.error || "本地工作台暂时无法处理该请求。");
+  return body;
+}
+
+function jsonBody(body) {
+  return {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)};
+}
+
+async function waitForJob(job) {
+  while (job.status === "working" || job.status === "rendering") {
+    notice((job.phase || "正在处理") + " · " + Math.round(job.progress * 100) + "%");
+    await new Promise(resolve => setTimeout(resolve, 650));
+    job = await request("api/jobs/" + job.id);
+  }
+  if (job.error) notice(job.error);
+  else notice();
+  return job;
+}
+
+async function task(fn) {
+  if (state.pending) return;
+  state.pending = true;
+  draw();
+  try { await fn(); }
+  catch (error) { notice(error.message); }
+  finally {
+    state.pending = false;
+    draw();
+  }
+}
+
+async function uploadLocal() {
+  const data = new FormData();
+  data.set("mode", state.mode);
+  data.set("language", state.language);
+  if (state.demo) data.set("demo","1");
+  else data.set("file", state.file);
+  notice("正在读取影片");
+  state.job = await waitForJob(await request("api/jobs", {method:"POST",body:data}));
+  setRows(state.job.rows);
+}
+
+async function selectInput(file, demo) {
+  if (state.pending || (!file && !demo)) return;
+  if (!demo && !file.type.startsWith("video/") && !/\.(mp4|mov|mkv|webm|avi|m4v|mpeg|mpg)$/i.test(file.name)) {
+    notice("请选择可播放的视频文件。");
     return;
   }
-  pendingMetadata = ready;
-  player.addEventListener("loadedmetadata", ready, {once:true});
-  if (changed) player.src = path;
-}
-
-function refresh(keepTime = false) {
-  const role = byId("role").value;
-  const canCompareModels = role === "yuwen" && line() === "2";
-  if (!canCompareModels) engine.value = "teacher";
-  engine.disabled = !canCompareModels;
-  const model = engine.value;
-  const film = byId("film");
-  const suffix = model === "teacher" ? "" : "-" + model;
-  const target = mode === "voice" ? `voice-${line()}-${role}${suffix}` : `picture-${film.value}`;
-  const result = `media/${target}.mp4`;
-  const label = mode === "voice" ? `${roleNames[role]} · ${engines[model]}` : film.selectedOptions[0].textContent;
-  byId("download").href = result;
-  byId("result-name").textContent = view === "original" ? "原始窗边独白" : label;
-  byId("play-error").hidden = true;
-  selectButton(byId("original"), view === "original");
-  selectButton(byId("processed"), view === "processed");
-  const previous = keepTime ? player.currentTime : 0;
-  const wasPlaying = keepTime && !player.paused;
-  if (!keepTime) {
-    pauseAt = null;
-    player.pause();
+  resetJob();
+  if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+  state.objectUrl = file ? URL.createObjectURL(file) : null;
+  state.file = file;
+  state.demo = demo;
+  displayInput(demo ? "media/original.mp4" : state.objectUrl, demo ? "窗边独白 · 内置试片" : file.name);
+  notice();
+  if (isLocal) await task(uploadLocal);
+  else {
+    if (demo && state.mode === "voice") setRows(sampleLines);
+    draw();
   }
-  changeMedia(view === "original" ? "media/original.mp4" : result, previous, wasPlaying);
 }
 
-function switchMode(next) {
-  mode = next;
-  view = "processed";
-  const voice = next === "voice";
-  selectButton(byId("voice-mode"), voice);
-  selectButton(byId("picture-mode"), !voice);
-  byId("voice-options").hidden = !voice;
-  byId("picture-options").hidden = voice;
-  refresh();
+async function switchMode(mode) {
+  if (state.pending || mode === state.mode) return;
+  state.mode = mode;
+  resetJob();
+  if (isLocal && state.sourceUrl) await task(uploadLocal);
+  else {
+    if (state.demo && mode === "voice") setRows(sampleLines);
+    notice();
+    draw();
+  }
 }
 
-function playAt(start, end) {
-  pauseAt = end;
-  changeMedia(player.getAttribute("src"), start, true);
+function playFrom(video, time) {
+  const start = () => {
+    video.currentTime = time;
+    video.play().catch(() => {});
+  };
+  if (video.readyState) start();
+  else video.addEventListener("loadedmetadata",start,{once:true});
 }
 
-byId("voice-mode").addEventListener("click", () => switchMode("voice"));
-byId("picture-mode").addEventListener("click", () => switchMode("picture"));
-for (const key of ["original", "processed"]) {
-  byId(key).addEventListener("click", () => {
-    if (view === key) return;
-    view = key;
-    refresh(true);
+function compareResult(view, position = 0, play = false) {
+  state.compare = view;
+  pressed($("compare-input"), view === "input");
+  pressed($("compare-output"), view === "output");
+  resultVideo.src = view === "input" ? state.sourceUrl : state.result.path;
+  if (play) playFrom(resultVideo, position);
+  else resultVideo.addEventListener("loadedmetadata", () => {resultVideo.currentTime = position;},{once:true});
+}
+
+function showResult(path, download, text) {
+  state.result = {path};
+  $("download").href = download;
+  $("result-note").textContent = text;
+  sourceVideo.pause();
+  compareResult("output");
+  draw();
+  $("output").scrollIntoView({block:"start",behavior:motion.matches ? "auto" : "smooth"});
+}
+
+async function run() {
+  if (!isLocal) {
+    if (!state.demo) return;
+    const row = activeRow();
+    const path = state.mode === "voice"
+      ? "media/voice-" + row.id + "-" + roles[state.role][1] + ".mp4"
+      : "media/picture-" + $("film").value + ".mp4";
+    const label = state.mode === "voice" ? roles[state.role][0] + " · 国语试片" : $("film").selectedOptions[0].textContent;
+    showResult(path, path, label);
+    return;
+  }
+  return task(async () => {
+    const body = state.mode === "voice" ? {edits:state.assignments, channel:true}
+      : {film:$("film").value, strength:Number($("strength").value)/100};
+    state.job = await waitForJob(await request("api/jobs/" + state.job.id + "/render", jsonBody(body)));
+    if (!state.job.output) return;
+    const path = "api/jobs/" + state.job.id + "/output";
+    const retained = state.job.result?.edits?.filter(edit => edit.voice_strength === 0).length || 0;
+    showResult(path + "?v=" + Date.now(), path + "?download=1", retained
+      ? retained + " 句粤语台词经复核后保留原声。" : "");
   });
 }
-for (const input of document.querySelectorAll("select, input[name='line']")) {
-  input.addEventListener("change", () => {
-    view = "processed";
-    refresh();
-  });
-}
-byId("play-line").addEventListener("click", () => playAt(...startEnd[line()]));
-byId("play-picture").addEventListener("click", () => playAt(0, null));
-player.addEventListener("timeupdate", () => {
-  if (pauseAt !== null && player.currentTime >= pauseAt) {
-    player.pause();
-    pauseAt = null;
+
+$("pick-file").onclick = $("change-file").onclick = () => $("file").click();
+$("file").addEventListener("change", event => {
+  selectInput(event.target.files[0], false);
+  event.target.value = "";
+});
+const drop = document.querySelector(".upload-frame");
+drop.addEventListener("dragover", event => {
+  event.preventDefault();
+  if (!state.pending) drop.classList.add("drag-over");
+});
+drop.addEventListener("dragleave", event => {
+  if (!drop.contains(event.relatedTarget)) drop.classList.remove("drag-over");
+});
+drop.addEventListener("drop", event => {
+  event.preventDefault();
+  drop.classList.remove("drag-over");
+  selectInput(event.dataTransfer.files[0], false);
+});
+$("use-demo").onclick = () => selectInput(null, true);
+$("voice-mode").onclick = () => switchMode("voice");
+$("picture-mode").onclick = () => switchMode("look");
+$("process").onclick = run;
+for (const card of cards) card.addEventListener("click", () => {
+  state.role = card.dataset.role;
+  const row = activeRow();
+  if (isLocal && row && row.overlap <= .2) state.assignments[row.id] = state.role;
+  draw();
+});
+$("retain-line").onclick = () => {
+  delete state.assignments[state.active];
+  draw();
+};
+$("play-line").onclick = () => {
+  const row = activeRow();
+  if (!row) return;
+  stopTime = row.end;
+  playFrom(sourceVideo, row.start);
+};
+sourceVideo.addEventListener("timeupdate", () => {
+  if (stopTime !== null && sourceVideo.currentTime >= stopTime) {
+    sourceVideo.pause();
+    stopTime = null;
   }
 });
-player.addEventListener("error", () => {
-  byId("play-error").textContent = "试片加载失败。可用下载链接打开视频。";
-  byId("play-error").hidden = false;
+sourceVideo.addEventListener("loadstart", () => { stopTime = null; });
+sourceVideo.addEventListener("error", () => {
+  if (state.sourceUrl) notice("浏览器无法播放该文件。请尝试 H.264 编码的 MP4。");
 });
-refresh();
+$("strength").addEventListener("input", () => {$("strength-value").textContent = $("strength").value + "%";});
+for (const view of ["input","output"]) $("compare-" + view).onclick = () => {
+  if (state.result && state.compare !== view) compareResult(view, resultVideo.currentTime, !resultVideo.paused);
+};
+for (const radio of document.querySelectorAll("[name=language]")) radio.addEventListener("change", async () => {
+  state.language = radio.value;
+  if (isLocal && state.job?.mode === "voice") await task(async () => {
+    setRows([]);
+    clearOutput();
+    state.job = await waitForJob(await request("api/jobs/" + state.job.id + "/analyse",jsonBody({language:state.language})));
+    setRows(state.job.rows);
+  });
+  else draw();
+});
+
+const reelFilms = [["大红灯笼高高挂",1991],["花样年华",2000],["小城之春",1948],["一江春水向东流",1947]];
+const slides = [...document.querySelectorAll(".reel-slide")];
+const reelControls = [...document.querySelectorAll(".reel-stops button")];
+let reelIndex = 0;
+let paused = motion.matches;
+let interval;
+function showSlide(index) {
+  reelIndex = index;
+  slides.forEach((image,i) => {
+    image.classList.toggle("active",i === index);
+    image.setAttribute("aria-hidden",String(i !== index));
+  });
+  reelControls.forEach((button,i) => {
+    button.classList.toggle("active",i === index);
+    button.setAttribute("aria-pressed",String(i === index));
+  });
+  $("reel-film").textContent = "《" + reelFilms[index][0] + "》";
+  $("reel-year").textContent = reelFilms[index][1];
+}
+function scheduleReel() {
+  clearInterval(interval);
+  $("pause-reel").textContent = paused ? "▶" : "Ⅱ";
+  $("pause-reel").setAttribute("aria-label",paused ? "播放轮播" : "暂停轮播");
+  if (!paused && !document.hidden) interval = setInterval(() => showSlide((reelIndex + 1) % slides.length),4500);
+}
+reelControls.forEach((button,i) => button.onclick = () => {showSlide(i); scheduleReel();});
+$("pause-reel").onclick = () => {paused = !paused; scheduleReel();};
+document.addEventListener("visibilitychange",scheduleReel);
+scheduleReel();
+
+const researchToggle = $("research-toggle");
+function showResearch(open, scroll = false) {
+  researchToggle.classList.add("revealed");
+  researchToggle.setAttribute("aria-expanded",String(open));
+  $("research").hidden = !open;
+  if (open && scroll) {
+    $("research").focus({preventScroll:true});
+    $("research").scrollIntoView({block:"start",behavior:motion.matches ? "auto" : "smooth"});
+  }
+}
+researchToggle.onclick = () => showResearch($("research").hidden,true);
+function revealResearchButton() {
+  if (window.scrollY > 95) {
+    researchToggle.classList.add("revealed");
+    window.removeEventListener("scroll",revealResearchButton);
+  }
+}
+window.addEventListener("scroll",revealResearchButton,{passive:true});
+revealResearchButton();
+if (window.location.hash === "#research") showResearch(true,true);
+
+if (isLocal) {
+  $("site-edition").textContent = "本地工作台";
+  $("upload-note").textContent = "上传后在本机处理 · 最长 10 分钟";
+  request("api/library").then(library => {
+    state.library = library.roles;
+    for (const option of $("film").options) {
+      option.disabled = !library.roles.find(role => role.id === option.value)?.look_ready;
+    }
+    if ($("film").selectedOptions[0].disabled) {
+      const available = [...$("film").options].find(option => !option.disabled);
+      if (available) $("film").value = available.value;
+    }
+    $("use-demo").hidden = !library.demo_ready;
+    draw();
+  }).catch(error => notice(error.message));
+}
+draw();

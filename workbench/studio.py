@@ -8,7 +8,7 @@ from threading import RLock
 import time
 from uuid import uuid4
 
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request, send_file, send_from_directory
 
 from media import audio_array, video_info
 from settings import DATA, DEMO, JOBS, PORT, ROOT, FILMS
@@ -17,6 +17,7 @@ from speech import LANGUAGES, analyse
 from voice import FULL_STUDENT_FILE, STUDENT_FILE
 
 app = Flask(__name__, static_folder="static")
+PAGE = ROOT.parent / "docs"
 app.config["MAX_CONTENT_LENGTH"] = 768 * 1024**2
 worker = ThreadPoolExecutor(max_workers=1)
 lock = RLock()
@@ -92,7 +93,21 @@ def render_job(path, source, mode, edits, options):
 
 @app.get("/")
 def index():
-    return app.send_static_file("index.html")
+    page = PAGE / "index.html"
+    if not page.is_file():
+        return app.send_static_file("index.html")
+    return page.read_text(encoding="utf-8").replace('data-runtime="static"', 'data-runtime="local"', 1)
+
+
+@app.get("/app.js")
+@app.get("/style.css")
+def workbench_asset():
+    return send_from_directory(PAGE, request.path[1:])
+
+
+@app.get("/media/<path:name>")
+def workbench_media(name):
+    return send_from_directory(PAGE / "media", name)
 
 
 @app.get("/api/library")
