@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5f0">
+  <title>看见她们 · 音画工作台</title>
+  <link rel="stylesheet" href="/static/studio.css">
+  <script type="module" src="/static/studio.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/" aria-label="看见她们工作台">
+        <span class="brand-mark" aria-hidden="true">◐</span>
+        <span>看见她们</span>
+      </a>
+      <span class="edition">音画工作台</span>
+      <span class="local"><i></i> 本地处理</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-label="看见她们">
+      <div class="hero-copy">
+        <p class="project">中国电影史 · AIGC 短片</p>
+        <h1>看见她们<span>。</span></h1>
+        <p class="hero-note">为你的片段匹配角色的声音，<br class="desktop">或参考一部母片的画面质感。</p>
+        <div class="mode-switch" role="group" aria-label="吻合方式">
+          <button class="mode active" data-mode="voice" type="button" aria-pressed="true">声音吻合</button>
+          <button class="mode" data-mode="look" type="button" aria-pressed="false">画面吻合</button>
+        </div>
+      </div>
+      <figure class="hero-image">
+        <img src="/static/stills/hero.jpg" alt="窗边独白试片中手捧茶盏的女子">
+        <figcaption>窗边独白<span>AIGC 试片</span></figcaption>
+      </figure>
+    </section>
+
+    <section class="workspace" aria-label="片段编辑">
+      <article class="card media-card">
+        <div class="card-title"><h2>片段</h2><button type="button" id="demo" class="link-button">使用窗边独白试片</button></div>
+        <div id="drop" class="drop">
+          <input type="file" id="file" accept="video/*,.mkv,.mpeg,.mpg" hidden>
+          <button type="button" id="choose" class="button choose">选择视频</button>
+          <p>也可以将视频拖到这里</p>
+          <span>MP4、MOV、MKV、WebM 等 · 最长 10 分钟</span>
+        </div>
+        <div id="preview" class="preview" hidden>
+          <video id="video" controls playsinline preload="metadata"></video>
+          <div class="file-info"><span id="filename"></span><button type="button" id="change" class="link-button">更换片段</button></div>
+        </div>
+        <div class="source-tools">
+          <label id="language-label">台词语言
+            <select id="language">
+              <option value="auto">自动识别</option>
+              <option value="zh">普通话</option>
+              <option value="yue">粤语</option>
+              <option value="en">英语</option>
+              <option value="ja">日语</option>
+              <option value="ko">韩语</option>
+            </select>
+          </label>
+          <button type="button" id="analyse" class="button primary" disabled>识别台词</button>
+        </div>
+        <div id="task-status" class="status" role="status" hidden>
+          <div class="status-line"><span id="phase"></span><span id="percent"></span></div>
+          <progress id="progress" max="100" value="0"></progress>
+        </div>
+      </article>
+      <article class="card ref-card">
+        <div class="card-title"><h2 id="reference-title">角色参考</h2><span id="reference-count" class="detail"></span></div>
+        <div id="references" class="references" aria-live="polite"></div>
+        <audio id="reference-audio" controls preload="none" hidden></audio>
+        <p id="reference-note" class="note">选择角色试听其原片参考。正式替换在下方台词表中设置。</p>
+      </article>
+    </section>
+    <section class="card lower">
+      <div id="voice-panel">
+        <div class="card-title"><h2>台词与说话人</h2><span id="count" class="detail">等待识别</span></div>
+        <div id="speaker-tabs" class="speaker-tabs" hidden></div>
+        <div id="lines" class="lines"><p class="empty">识别后的台词按时间排列。为需要替换的句子选择目标角色。</p></div>
+        <div class="controls">
+          <label>生成方式<select id="engine"><option value="teacher">原版变声模型</option><option value="student">蒸馏模型 · 抽样</option><option value="full" hidden disabled>蒸馏模型 · 全片数据</option></select></label>
+          <label class="toggle"><input type="checkbox" id="channel"> 匹配母片录音质感</label>
+          <button type="button" id="render-voice" class="button primary" disabled>生成替换片段</button>
+        </div>
+      </div>
+      <div id="look-panel" hidden>
+        <div class="card-title"><h2>画面参数</h2><span id="selected-film" class="detail"></span></div>
+        <p id="look-note" class="note">选择一部母片，匹配灰阶、色彩和颗粒。</p>
+        <div class="controls look-controls">
+          <label class="range">吻合强度 <output id="strength-value">65%</output>
+            <input id="strength" type="range" min="0" max="100" value="65">
+          </label>
+          <button type="button" id="render-look" class="button primary" disabled>生成画面吻合片段</button>
+        </div>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+    <section id="result" class="card result" hidden aria-label="生成结果">
+      <div class="card-title"><h2>生成结果</h2><a id="download" class="button primary" download>下载 MP4</a></div>
+      <p id="review" class="note" hidden></p>
+      <video id="output" playsinline controls preload="metadata"></video>
+    </section>
+  </main>
+</body>
+</html>

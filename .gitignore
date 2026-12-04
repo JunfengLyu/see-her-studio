@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.log
+/workbench/.venv/
+/workbench/data/
+/workbench/models/
+/workbench/sources.local.json
+/workbench/static/stills/*
+!/workbench/static/stills/hero.jpg
