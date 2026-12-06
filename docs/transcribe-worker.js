@@ -24,7 +24,12 @@ async function modelBytes() {
     await cache.delete(address);
   }
   const abort = new AbortController();
-  const timeout = setTimeout(() => abort.abort(), 240000);
+  let timeout;
+  function watchDownload() {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => abort.abort(),60000);
+  }
+  watchDownload();
   let storing;
   try {
     progress("首次下载识别模型（约 239 MB）· 0%");
@@ -38,6 +43,7 @@ async function modelBytes() {
     while (true) {
       const {done,value} = await stream.read();
       if (done) break;
+      watchDownload();
       buffer.set(value,received);
       received += value.length;
       const percent = Math.floor(received / MODEL_SIZE * 100);
@@ -101,7 +107,7 @@ function initialize() {
 function voiceRanges(module,samples) {
   const windowSize = 512;
   const detector = new self.SherpaVad({
-    sileroVad:{model:"/silero.onnx",threshold:.43,minSilenceDuration:.28,minSpeechDuration:.22,
+    sileroVad:{model:"/silero.onnx",threshold:.5,minSilenceDuration:.28,minSpeechDuration:.22,
       maxSpeechDuration:10,windowSize},
     sampleRate:RATE,bufferSizeInSeconds:30
   },module);
@@ -170,7 +176,8 @@ function decode(module,samples,language) {
   for (let index=0;index<ranges.length;index++) {
     progress("正在识别第 " + (index+1) + "／" + ranges.length + " 段对白");
     const [first,last] = ranges[index];
-    const start = Math.max(first-pad,index ? ranges[index-1][1] : 0);
+    const clipStartsWithinLine = index === 0 && first < RATE * .65;
+    const start = clipStartsWithinLine ? 0 : Math.max(first-pad,index ? ranges[index-1][1] : 0);
     const end = Math.min(last+pad,ranges[index+1]?.[0] ?? samples.length);
     if (end-start < RATE*.25) continue;
     const stream = recognizer.createStream();

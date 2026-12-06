@@ -53,22 +53,22 @@ async function decodeTrack(file) {
 }
 
 async function decodeAudio(file) {
+  // For small clips, decode and resample the full track in one pass.
+  if (file.size <= 96 * 1024**2 && typeof OfflineAudioContext === "function") {
+    try {
+      const context = new OfflineAudioContext(1,1,RATE);
+      const audio = await context.decodeAudioData(await file.arrayBuffer());
+      const samples = new Float32Array(checkedLength(audio.duration));
+      mono(audio,samples,0);
+      return samples;
+    } catch (error) {
+      if (error instanceof MediaError) throw error;
+    }
+  }
   try {
     return await decodeTrack(file);
   } catch (error) {
     if (error instanceof MediaError) throw error;
-    // Web Audio can decode some MP4/AAC combinations without WebCodecs.
-    if (file.size <= 96 * 1024**2 && typeof OfflineAudioContext === "function") {
-      try {
-        const context = new OfflineAudioContext(1, 1, RATE);
-        const audio = await context.decodeAudioData(await file.arrayBuffer());
-        const samples = new Float32Array(checkedLength(audio.duration));
-        mono(audio,samples,0);
-        return samples;
-      } catch (fallback) {
-        if (fallback instanceof MediaError) throw fallback;
-      }
-    }
     throw new Error("浏览器暂时无法解码这段音轨。请试用含 AAC 音轨的 MP4，或在本地工作台识别。");
   }
 }
