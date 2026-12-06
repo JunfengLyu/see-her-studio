@@ -76,7 +76,11 @@ async function decodeAudio(file) {
 export async function transcribeVideo(file, language, report) {
   report("正在读取影片音轨");
   const samples = await decodeAudio(file);
-  if (!worker) worker = new Worker(new URL("./transcribe-worker.js",import.meta.url));
+  if (!worker) {
+    const script = new URL("./transcribe-worker.js",import.meta.url);
+    script.search = new URL(import.meta.url).search;
+    worker = new Worker(script);
+  }
   return new Promise((resolve,reject) => {
     worker.onmessage = ({data}) => {
       if (data.kind === "progress") report(data.message);

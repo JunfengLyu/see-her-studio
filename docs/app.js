@@ -186,7 +186,8 @@ async function uploadLocal() {
 async function recognizeInBrowser() {
   setRows([]);
   draw();
-  const {transcribeVideo} = await import("./browser-asr.js");
+  const version = new URL(import.meta.url).search;
+  const {transcribeVideo} = await import("./browser-asr.js" + version);
   const rows = await transcribeVideo(state.file, state.language, notice);
   setRows(rows);
   notice(rows.length
