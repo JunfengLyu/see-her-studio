@@ -74,8 +74,11 @@
         </div>
       </div>
       <div class="upload-footer">
-        <span id="upload-note">影片在浏览器内预览。即时推理在本地工作台运行。</span>
-        <button class="text-button" id="use-demo" type="button">使用内置试片</button>
+        <span id="upload-note">影片和台词识别在浏览器内处理。即时换声和画面生成在本地工作台运行。</span>
+        <div class="upload-actions">
+          <button class="text-button" id="retry-asr" type="button" hidden>重新识别</button>
+          <button class="text-button" id="use-demo" type="button">使用内置试片</button>
+        </div>
       </div>
       <p class="feedback" id="feedback" role="status" hidden></p>
 

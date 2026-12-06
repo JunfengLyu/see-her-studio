@@ -101,6 +101,7 @@ video { display: block; width: 100%; background: #1e1b19; max-height: min(55vh, 
 .preview-tools { padding: 10px 14px; }
 .preview-tools span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-footer { margin-top: 8px; }
+.upload-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; }
 .text-button, .text-link {
   padding: 2px 0; border: 0; color: var(--accent-dark); background: none;
   text-underline-offset: 4px; font-size: 13px; font-weight: 650; white-space: nowrap;

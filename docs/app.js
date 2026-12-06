@@ -51,6 +51,9 @@ function roleReady(id) {
 function updateLines() {
   const holder = $("lines");
   holder.replaceChildren();
+  const playbackOnly = !isLocal && !state.demo;
+  $("lines-title").textContent = playbackOnly ? "识别出的台词" : "选择要替换的台词";
+  $("play-line").textContent = playbackOnly ? "回听所选台词" : "试听所选台词";
   $("dialogue").hidden = state.mode !== "voice" || state.rows.length === 0;
   for (const row of state.rows) {
     const entry = document.createElement("button");
@@ -60,8 +63,10 @@ function updateLines() {
     const copy = document.createElement("span");
     copy.textContent = row.text;
     const detail = document.createElement("small");
-    detail.textContent = formatTime(row.start) + "–" + formatTime(row.end) +
-      " · 说话人 " + row.cluster + (row.language === "yue" ? " · 粤语" : "");
+    const details = [formatTime(row.start) + "–" + formatTime(row.end)];
+    if (row.cluster) details.push("说话人 " + row.cluster);
+    if (row.language === "yue") details.push("粤语");
+    detail.textContent = details.join(" · ");
     copy.append(detail);
     const assigned = document.createElement("span");
     assigned.className = "assigned";
@@ -104,10 +109,13 @@ function draw() {
   $("assign-note").hidden = !isLocal || !row || !!state.assignments[row.id];
   $("retain-line").hidden = !isLocal || !row || !state.assignments[row.id];
   $("play-line").disabled = !row || state.pending;
+  $("retry-asr").hidden = isLocal || state.mode !== "voice" || !state.file;
+  $("retry-asr").disabled = state.pending;
   $("language-note").hidden = state.language !== "yue";
   $("language-note").textContent = isLocal
     ? "按粤语识别原台词，换声后复核转写。"
-    : "粤语识别与转写复核在本地工作台运行。内置试片为国语。";
+    : state.demo ? "内置试片为国语。选择自己的影片可识别粤语。"
+      : "按粤语识别台词，保留粤语词句。";
   const hasInput = !!state.sourceUrl;
   const canRun = isLocal ? !!state.job && (!voice || chosenEdit) : state.demo;
   $("submit-row").hidden = !hasInput || (!isLocal && !state.demo);
@@ -175,6 +183,17 @@ async function uploadLocal() {
   setRows(state.job.rows);
 }
 
+async function recognizeInBrowser() {
+  setRows([]);
+  draw();
+  const {transcribeVideo} = await import("./browser-asr.js");
+  const rows = await transcribeVideo(state.file, state.language, notice);
+  setRows(rows);
+  notice(rows.length
+    ? "已识别 " + rows.length + " 段台词，可按时码回听。"
+    : "未识别到清晰对白。请核对台词语言，或尝试背景音较轻的片段。");
+}
+
 async function selectInput(file, demo) {
   if (state.pending || (!file && !demo)) return;
   if (!demo && !file.type.startsWith("video/") && !/\.(mp4|mov|mkv|webm|avi|m4v|mpeg|mpg)$/i.test(file.name)) {
@@ -189,6 +208,7 @@ async function selectInput(file, demo) {
   displayInput(demo ? "media/original.mp4" : state.objectUrl, demo ? "窗边独白 · 内置试片" : file.name);
   notice();
   if (isLocal) await task(uploadLocal);
+  else if (file && state.mode === "voice") await task(recognizeInBrowser);
   else {
     if (demo && state.mode === "voice") setRows(sampleLines);
     draw();
@@ -200,6 +220,7 @@ async function switchMode(mode) {
   state.mode = mode;
   resetJob();
   if (isLocal && state.sourceUrl) await task(uploadLocal);
+  else if (state.file && mode === "voice") await task(recognizeInBrowser);
   else {
     if (state.demo && mode === "voice") setRows(sampleLines);
     notice();
@@ -277,6 +298,7 @@ drop.addEventListener("drop", event => {
   selectInput(event.dataTransfer.files[0], false);
 });
 $("use-demo").onclick = () => selectInput(null, true);
+$("retry-asr").onclick = () => task(recognizeInBrowser);
 $("voice-mode").onclick = () => switchMode("voice");
 $("picture-mode").onclick = () => switchMode("look");
 $("process").onclick = run;
@@ -318,6 +340,7 @@ for (const radio of document.querySelectorAll("[name=language]")) radio.addEvent
     state.job = await waitForJob(await request("api/jobs/" + state.job.id + "/analyse",jsonBody({language:state.language})));
     setRows(state.job.rows);
   });
+  else if (!isLocal && state.file && state.mode === "voice") await task(recognizeInBrowser);
   else draw();
 });
 
