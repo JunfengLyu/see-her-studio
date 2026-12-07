@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f6f3ec">
   <meta name="description" content="《看见她们》中国电影史课程项目，探索经典电影的角色声音与画面质感。">
   <title>看见她们 · 音画工作台</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script type="importmap">{"imports":{"mediabunny":"./vendor/asr/mediabunny.mjs"}}</script>
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </head>
 <body>
   <header class="mast">
@@ -93,22 +93,38 @@
           </fieldset>
         </div>
         <div class="role-gallery" role="group" aria-label="目标角色">
-          <button class="role selected" data-role="spring" type="button" aria-pressed="true">
-            <img src="media/role-spring.jpg" alt="" width="480" height="640">
-            <span class="role-caption"><strong>玉纹</strong><span>《小城之春》· 1948</span></span>
-          </button>
-          <button class="role" data-role="river" type="button" aria-pressed="false">
-            <img src="media/role-river.jpg" alt="" width="480" height="640">
-            <span class="role-caption"><strong>素芬</strong><span>《一江春水向东流》· 1947</span></span>
-          </button>
-          <button class="role" data-role="lantern" type="button" aria-pressed="false">
-            <img src="media/role-lantern.jpg" alt="" width="480" height="640">
-            <span class="role-caption"><strong>颂莲</strong><span>《大红灯笼高高挂》· 1991</span></span>
-          </button>
-          <button class="role" data-role="mood" type="button" aria-pressed="false">
-            <img src="media/role-mood.jpg" alt="" width="480" height="640">
-            <span class="role-caption"><strong>苏丽珍</strong><span>《花样年华》· 2000</span></span>
-          </button>
+          <div class="role-option">
+            <button class="role" data-role="spring" type="button" aria-pressed="false">
+              <img src="media/role-spring.jpg" alt="" width="480" height="640">
+              <span class="role-caption"><strong>玉纹</strong><span>《小城之春》· 1948</span></span>
+            </button>
+            <button class="text-button role-reference" data-reference="spring" type="button" aria-label="听玉纹的原片台词">听原片台词</button>
+          </div>
+          <div class="role-option">
+            <button class="role" data-role="river" type="button" aria-pressed="false">
+              <img src="media/role-river.jpg" alt="" width="480" height="640">
+              <span class="role-caption"><strong>素芬</strong><span>《一江春水向东流》· 1947</span></span>
+            </button>
+            <button class="text-button role-reference" data-reference="river" type="button" aria-label="听素芬的原片台词">听原片台词</button>
+          </div>
+          <div class="role-option">
+            <button class="role" data-role="lantern" type="button" aria-pressed="false">
+              <img src="media/role-lantern.jpg" alt="" width="480" height="640">
+              <span class="role-caption"><strong>颂莲</strong><span>《大红灯笼高高挂》· 1991</span></span>
+            </button>
+            <button class="text-button role-reference" data-reference="lantern" type="button" aria-label="听颂莲的原片台词">听原片台词</button>
+          </div>
+          <div class="role-option">
+            <button class="role" data-role="mood" type="button" aria-pressed="false">
+              <img src="media/role-mood.jpg" alt="" width="480" height="640">
+              <span class="role-caption"><strong>苏丽珍</strong><span>《花样年华》· 2000</span></span>
+            </button>
+            <button class="text-button role-reference" data-reference="mood" type="button" aria-label="听苏丽珍的原片台词">听原片台词</button>
+          </div>
+        </div>
+        <div class="voice-listen" id="role-reference-listen" hidden>
+          <p id="role-reference-label" class="language-note"></p>
+          <audio id="role-reference-audio" controls preload="none" aria-labelledby="role-reference-label"></audio>
         </div>
         <p class="language-note" id="language-note" hidden></p>
         <section id="dialogue" class="dialogue" aria-labelledby="lines-title" hidden>
@@ -119,7 +135,7 @@
           <div id="lines" role="group" aria-label="台词"></div>
           <p id="assign-note" class="language-note" hidden>点选角色剧照，为当前台词指定音色。</p>
           <div class="line-actions">
-            <button id="play-line" class="text-button" type="button">回听原声</button>
+            <button id="play-line" class="text-button" type="button">回听输入原声</button>
             <button id="preview-voice" class="primary" type="button">试听换声</button>
           </div>
           <div class="voice-listen" id="voice-listen" hidden>
@@ -179,14 +195,16 @@
         <li><strong>对白识别</strong><span>分离说话人，再按国语或粤语转写。</span></li>
         <li><strong>音色条件</strong><span>聚合角色参考，提取目标音色向量。</span></li>
         <li><strong>潜空间转换</strong><span>用 OpenVoice V2 转换并生成对白。</span></li>
-        <li><strong>对齐与混音</strong><span>复核粤语字词，按台词时码回填。</span></li>
+        <li><strong>对齐与混音</strong><span>抑制停顿噪声和尖锐频段，复核粤语后按时码回填。</span></li>
       </ol>
       <h3 class="training-title">训练与验证</h3>
-      <p class="research-summary">从四部有声片提取 503.7 分钟音轨，得到 5,515 个说话区间。全片目录版用 640 个配对训练，在 44 个留出配对上的标准化潜空间 MSE 为 0.289，恒等基线为 0.759。工作台固定使用 OpenVoice V2 教师，依据是它在现有单句对照中获得最高的目标角色相似度。</p>
+      <p class="research-summary">从四部有声片提取 503.7 分钟音轨，得到 5,515 个说话区间。全片目录版用 640 个配对训练，在 44 个留出配对上的标准化潜空间 MSE 为 0.289，恒等基线为 0.759。</p>
+      <h3 class="training-title">换声音质对照</h3>
+      <p class="research-summary">两句国语对白与四个目标角色组成八组试验。内置试片优先选取转写一致、音色相似度较高的输出，其中五组使用 Seed-VC，三组使用 OpenVoice V2。公开页对上传影片使用浏览器版 OpenVoice V2。</p>
       <div class="figures">
         <figure>
           <img src="media/voice-waveform.png" alt="原声和玉纹换声后的波形，阴影标出第二句台词的替换区间" width="1152" height="636" loading="lazy">
-          <figcaption><strong>同一句台词的波形</strong><span>阴影为实际替换区间，原声和输出使用同一时间轴。</span></figcaption>
+          <figcaption><strong>OpenVoice V2 教师试验的波形</strong><span>阴影为实际替换区间，原声和输出使用同一时间轴。</span></figcaption>
         </figure>
         <figure>
           <img src="media/latent-distribution.png" alt="44 个留出配对上，恒等基线、抽样学生与全片目录学生的潜变量误差分布" width="1152" height="636" loading="lazy">

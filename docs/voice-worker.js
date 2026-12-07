@@ -1,14 +1,10 @@
 import * as ort from "./vendor/voice/ort.wasm.min.mjs";
+import {FFT_SIZE as SIZE,fft,hann} from "./voice-spectral.js";
+import {cleanDialogue,highPass,rms} from "./voice-cleanup.js";
 
-const SIZE = 1024;
 const HOP = 256;
 const MODEL_RATE = 22050;
 const PAD = (SIZE - HOP) / 2;
-const window = Float64Array.from({length:SIZE}, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / SIZE));
-const reverse = Uint16Array.from({length:SIZE}, (_, i) =>
-  parseInt(i.toString(2).padStart(10,"0").split("").reverse().join(""), 2));
-const cos = Float64Array.from({length:SIZE / 2}, (_, i) => Math.cos(-2 * Math.PI * i / SIZE));
-const sin = Float64Array.from({length:SIZE / 2}, (_, i) => Math.sin(-2 * Math.PI * i / SIZE));
 let model;
 
 function resample(signal, from, to, length = Math.round(signal.length * to / from)) {
@@ -44,25 +40,9 @@ function spectrogram(signal) {
       let index = frame * HOP + i - PAD;
       if (index < 0) index = -index;
       else if (index >= signal.length) index = 2 * signal.length - 2 - index;
-      real[reverse[i]] = signal[index] * window[i];
+      real[i] = signal[index] * hann[i];
     }
-    for (let width = 2; width <= SIZE; width *= 2) {
-      const half = width / 2;
-      const step = SIZE / width;
-      for (let start = 0; start < SIZE; start += width) {
-        for (let j = 0; j < half; j++) {
-          const low = start + j;
-          const high = low + half;
-          const twiddle = j * step;
-          const r = real[high] * cos[twiddle] - imag[high] * sin[twiddle];
-          const v = real[high] * sin[twiddle] + imag[high] * cos[twiddle];
-          real[high] = real[low] - r;
-          imag[high] = imag[low] - v;
-          real[low] += r;
-          imag[low] += v;
-        }
-      }
-    }
+    fft(real,imag);
     for (let k = 0; k < bins; k++) {
       spectrum[k * frames + frame] = Math.sqrt(real[k] ** 2 + imag[k] ** 2 + 1e-6);
     }
@@ -86,11 +66,13 @@ async function initialize() {
   return {session,roles};
 }
 
-self.onmessage = async ({data:{samples,rate,role,strength}}) => {
+self.onmessage = async ({data:{samples,offset,length,rate,role,strength}}) => {
   try {
     model ||= initialize().catch(error => { model = undefined; throw error; });
     const {session,roles} = await model;
-    const converted = resample(samples,rate,MODEL_RATE);
+    const dry = highPass(samples,rate,70);
+    const normalize = Math.min(12,.07 / (rms(dry.subarray(offset,offset+length)) + 1e-8));
+    const converted = resample(dry.map(x => Math.max(-1,Math.min(1,x * normalize))),rate,MODEL_RATE);
     const input = new Float32Array(Math.max(SIZE,Math.ceil(converted.length / HOP) * HOP));
     input.set(converted);
     const spec = spectrogram(input);
@@ -100,7 +82,8 @@ self.onmessage = async ({data:{samples,rate,role,strength}}) => {
     try {
       ({waveform:output} = await session.run({spectrogram:spec,target,strength:mix}));
       const wave = resample(output.data,MODEL_RATE,rate,samples.length);
-      self.postMessage({kind:"result",wave},[wave.buffer]);
+      const delta = cleanDialogue(samples.subarray(offset,offset+length),wave.subarray(offset,offset+length),rate);
+      self.postMessage({kind:"result",delta},delta ? [delta.buffer] : []);
     } finally {
       output?.dispose();
       spec.dispose();

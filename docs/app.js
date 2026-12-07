@@ -8,6 +8,7 @@ const sampleLines = [
 const sourceVideo = $("input-video");
 const resultVideo = $("result-video");
 const voicePreview = $("voice-preview");
+const roleReference = $("role-reference-audio");
 const cards = [...document.querySelectorAll("[data-role]")];
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const state = {
@@ -312,7 +313,7 @@ async function renderLocal(body) {
 }
 
 function demoVoicePath(row,role) {
-  return "media/voice-" + row.id + "-" + roles[role][1] + ".mp4";
+  return "media/voice-" + row.id + "-" + roles[role][1] + ".mp4" + new URL(import.meta.url).search;
 }
 
 async function previewVoice() {
@@ -323,6 +324,7 @@ async function previewVoice() {
     clearPreview();
     sourceVideo.pause();
     resultVideo.pause();
+    roleReference.pause();
     let path;
     let retained = false;
     let blended = false;
@@ -409,6 +411,18 @@ $("voice-mode").onclick = () => switchMode("voice");
 $("picture-mode").onclick = () => switchMode("look");
 $("process").onclick = run;
 $("preview-voice").onclick = previewVoice;
+for (const button of document.querySelectorAll("[data-reference]")) {
+  button.onclick = () => {
+    const role = button.dataset.reference;
+    $("role-reference-label").textContent = roles[role][0] + " · 原片台词" +
+      (role === "mood" ? " · 粤语" : "");
+    $("role-reference-listen").hidden = false;
+    const path = "media/reference-" + role + ".m4a";
+    if (roleReference.getAttribute("src") !== path) roleReference.src = path;
+    else roleReference.currentTime = 0;
+    roleReference.play().catch(() => {});
+  };
+}
 for (const card of cards) card.addEventListener("click", () => {
   const row = activeRow();
   if (!row || lineRole(row) === card.dataset.role) return;
@@ -443,9 +457,19 @@ voicePreview.addEventListener("timeupdate", () => {
 voicePreview.addEventListener("play", () => {
   sourceVideo.pause();
   resultVideo.pause();
+  roleReference.pause();
   if (previewRange && (voicePreview.currentTime < previewRange.start || voicePreview.currentTime >= previewRange.end)) {
     voicePreview.currentTime = previewRange.start;
   }
+});
+roleReference.addEventListener("play", () => {
+  sourceVideo.pause();
+  resultVideo.pause();
+  voicePreview.pause();
+});
+for (const video of [sourceVideo,resultVideo]) video.addEventListener("play", () => {
+  roleReference.pause();
+  voicePreview.pause();
 });
 sourceVideo.addEventListener("loadstart", () => { stopTime = null; });
 sourceVideo.addEventListener("error", () => {

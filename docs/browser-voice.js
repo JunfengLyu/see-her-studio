@@ -62,7 +62,7 @@ async function readAudio(file) {
   }
 }
 
-function convert(samples,role,strength,report) {
+function convert(samples,offset,length,role,strength,report) {
   if (!worker) {
     const script = new URL("./voice-worker.js",import.meta.url);
     script.search = new URL(import.meta.url).search;
@@ -71,7 +71,7 @@ function convert(samples,role,strength,report) {
   return new Promise((resolve,reject) => {
     worker.onmessage = ({data}) => {
       if (data.kind === "progress") report(data.message);
-      if (data.kind === "result") resolve(data.wave);
+      if (data.kind === "result") resolve(data.delta);
       if (data.kind === "error") reject(new Error(data.message));
     };
     worker.onerror = () => {
@@ -79,7 +79,7 @@ function convert(samples,role,strength,report) {
       worker = undefined;
       reject(new Error("浏览器无法启动换声模型。请重试。"));
     };
-    worker.postMessage({samples,rate:RATE,role,strength},[samples.buffer]);
+    worker.postMessage({samples,offset,length,rate:RATE,role,strength},[samples.buffer]);
   });
 }
 
@@ -109,26 +109,22 @@ async function editLine(channels,row,role,report) {
   const start = Math.max(0,Math.min(length,Math.round(row.start * RATE)));
   const end = Math.min(length,Math.round(row.end * RATE));
   if (end - start < RATE * .15) throw new Error("所选台词太短，无法稳定换声。");
-  const mid = new Float32Array(end - start);
+  // The converter sees the surrounding sound. The edit is restricted to the selected interval.
+  const pad = Math.round(.18 * RATE);
+  const first = Math.max(0,start-pad);
+  const last = Math.min(length,end+pad);
+  const captured = new Float32Array(last-first);
   for (const channel of channels) {
-    for (let i = 0; i < mid.length; i++) mid[i] += channel[start+i] / channels.length;
+    for (let i = 0; i < captured.length; i++) captured[i] += channel[first+i] / channels.length;
   }
-  const sourceRms = rms(mid);
-  if (sourceRms < .0001) throw new Error("所选台词几乎没有声音，无法换声。");
-  const normalize = Math.min(18,.07 / sourceRms);
-  const fade = Math.min(Math.floor(mid.length / 4),Math.round(.04 * RATE));
+  const offset = start-first;
+  const mid = captured.subarray(offset,offset+end-start);
+  if (rms(mid) < .0001) throw new Error("所选台词几乎没有声音，无法换声。");
   const cantonese = row.language === "yue";
   for (const strength of cantonese ? [.85,.60,.40] : [1]) {
     report("正在更换所选台词的声音");
-    const changed = await convert(mid.map(x => clamp(x * normalize)),role,strength,report);
-    const changedRms = rms(changed);
-    if (!Number.isFinite(changedRms) || changedRms < .0001) continue;
-    const gain = Math.min(5,sourceRms / changedRms);
-    const delta = changed.map((sample,i) => {
-      const position = Math.min(i,changed.length - 1 - i,fade) / fade;
-      const fadeGain = .5 - .5 * Math.cos(Math.PI * position);
-      return fadeGain * (sample * gain - mid[i]);
-    });
+    const delta = await convert(captured.slice(),offset,mid.length,role,strength,report);
+    if (!delta) continue;
     if (!cantonese) return {start,delta,retained:false};
     const shares = strength >= .60 ? [1,.7] : [1,.7,.55];
     for (const share of shares) {
