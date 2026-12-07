@@ -117,8 +117,8 @@ async function editLine(channels,row,role,report) {
   if (sourceRms < .0001) throw new Error("所选台词几乎没有声音，无法换声。");
   const normalize = Math.min(18,.07 / sourceRms);
   const fade = Math.min(Math.floor(mid.length / 4),Math.round(.04 * RATE));
-  const strengths = row.language === "yue" ? [.85,.60,.40] : [1];
-  for (const strength of strengths) {
+  const cantonese = row.language === "yue";
+  for (const strength of cantonese ? [.85,.60,.40] : [1]) {
     report("正在更换所选台词的声音");
     const changed = await convert(mid.map(x => clamp(x * normalize)),role,strength,report);
     const changedRms = rms(changed);
@@ -129,13 +129,17 @@ async function editLine(channels,row,role,report) {
       const fadeGain = .5 - .5 * Math.cos(Math.PI * position);
       return fadeGain * (sample * gain - mid[i]);
     });
-    if (row.language === "yue") {
+    if (!cantonese) return {start,delta,retained:false};
+    const shares = strength >= .60 ? [1,.7] : [1,.7,.55];
+    for (const share of shares) {
       report("正在复核粤语台词");
-      if (!await matchesCantonese(mid.map((value,i) => value + delta[i]),row.text,report)) continue;
+      const replacement = share === 1 ? delta : delta.map(value => value * share);
+      if (await matchesCantonese(mid.map((value,i) => value + replacement[i]),row.text,report)) {
+        return {start,delta:replacement,retained:false,blended:share < 1};
+      }
     }
-    return {start,delta,retained:false};
   }
-  if (row.language === "yue") return {start,delta:new Float32Array(mid.length),retained:true};
+  if (cantonese) return {start,delta:new Float32Array(mid.length),retained:true};
   throw new Error("这句台词未能生成清晰的换声结果。");
 }
 
@@ -238,7 +242,7 @@ export async function createVoiceProject(file,report) {
   return {
     async preview(row,role) {
       const edit = await getEdit(row,role);
-      return {blob:writeWav(media.channels,edit),retained:edit.retained};
+      return {blob:writeWav(media.channels,edit),retained:edit.retained,blended:edit.blended};
     },
     async export(rows,assignments) {
       const edits = [];
@@ -246,7 +250,8 @@ export async function createVoiceProject(file,report) {
       for (const row of selected) edits.push(await getEdit(row,assignments[row.id]));
       return {
         blob:await mux(file,media,edits,report),
-        retained:edits.filter(edit => edit.retained).length
+        retained:edits.filter(edit => edit.retained).length,
+        blended:edits.filter(edit => edit.blended).length
       };
     }
   };

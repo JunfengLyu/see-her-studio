@@ -13,7 +13,7 @@ const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const state = {
   mode:"voice", language:"zh", file:null, demo:false, objectUrl:null, sourceUrl:null,
   job:null, library:null, rows:[], active:null, role:"spring", assignments:{},
-  pending:false, result:null, compare:"output", voiceProject:null, previewUrl:null
+  pending:false, voiceAction:false, result:null, compare:"output", voiceProject:null, previewUrl:null
 };
 let stopTime = null;
 let previewRange = null;
@@ -24,8 +24,10 @@ function pressed(button, on) {
 }
 
 function notice(message = "") {
-  $("feedback").textContent = message;
-  $("feedback").hidden = !message;
+  for (const [id,visible] of [["feedback",!state.voiceAction],["voice-status",state.voiceAction]]) {
+    $(id).textContent = visible ? message : "";
+    $(id).hidden = !visible || !message;
+  }
 }
 
 function formatTime(seconds) {
@@ -192,14 +194,16 @@ async function waitForJob(job) {
   return job;
 }
 
-async function task(fn) {
+async function task(fn, voiceAction = false) {
   if (state.pending) return;
   state.pending = true;
+  state.voiceAction = voiceAction;
   draw();
   try { await fn(); }
   catch (error) { notice(error.message); }
   finally {
     state.pending = false;
+    state.voiceAction = false;
     draw();
   }
 }
@@ -321,6 +325,7 @@ async function previewVoice() {
     resultVideo.pause();
     let path;
     let retained = false;
+    let blended = false;
     if (isLocal) {
       const result = await renderLocal({edits:state.assignments,channel:true});
       if (!result) return;
@@ -332,15 +337,17 @@ async function previewVoice() {
     } else {
       const preview = await (await browserProject()).preview(row,role);
       retained = preview.retained;
+      blended = preview.blended;
       path = state.previewUrl = URL.createObjectURL(preview.blob);
     }
     previewRange = isLocal || state.demo ? row : null;
     voicePreview.src = path;
-    $("voice-preview-label").textContent = retained ? "粤语复核未通过，此句保留原声。" : roles[role][0] + " · 换声试听";
+    $("voice-preview-label").textContent = retained ? "粤语复核未通过，此句保留原声。"
+      : roles[role][0] + (blended ? " · 换声试听（混入部分原声）" : " · 换声试听");
     $("voice-listen").hidden = false;
     notice();
     playFrom(voicePreview,previewRange?.start ?? 0);
-  });
+  },true);
 }
 
 async function run() {
@@ -349,12 +356,15 @@ async function run() {
       if (state.mode !== "voice" || !Object.keys(state.assignments).length) return;
       return task(async () => {
         voicePreview.pause();
-        const {blob,retained} = await (await browserProject()).export(state.rows,state.assignments);
+        const {blob,retained,blended} = await (await browserProject()).export(state.rows,state.assignments);
         const path = URL.createObjectURL(blob);
         const filename = state.file.name.replace(/\.[^.]+$/,"") + "-换声.mp4";
         notice();
-        showResult(path,path,retained ? retained + " 句粤语台词经复核后保留原声。" : "已合成完整影片。",filename);
-      });
+        const review = [];
+        if (retained) review.push(retained + " 句粤语台词经复核后保留原声。");
+        if (blended) review.push(blended + " 句粤语台词混入部分原声。");
+        showResult(path,path,review.join("") || "已合成完整影片。",filename);
+      },true);
     }
     const row = activeRow();
     const path = state.mode === "voice"

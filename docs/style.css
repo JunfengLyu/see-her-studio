@@ -163,7 +163,8 @@ video { display: block; width: 100%; background: #1e1b19; max-height: min(55vh, 
 .voice-listen { margin-top: 12px; }
 .voice-listen p { margin: 0 0 6px; }
 .voice-listen audio { display: block; width: min(100%, 420px); height: 44px; }
-.submit-row { display: flex; justify-content: flex-end; margin-top: 17px; }
+.submit-row { display: flex; justify-content: flex-end; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 17px; }
+.submit-row p { margin: 0; }
 .primary {
   display: inline-flex; justify-content: center; align-items: center; min-height: 43px; padding-inline: 17px;
   border-radius: 4px; border: 1px solid var(--accent); background: var(--accent);
