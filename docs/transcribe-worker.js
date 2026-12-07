@@ -157,7 +157,7 @@ function raiseQuietAudio(samples) {
   return true;
 }
 
-function decode(module,samples,language) {
+function decode(module,samples,language,singleLine) {
   if (!recognizer || activeLanguage !== language) {
     recognizer?.free();
     recognizer = new self.SherpaOfflineRecognizer({
@@ -170,11 +170,11 @@ function decode(module,samples,language) {
     }
     activeLanguage = language;
   }
-  const ranges = voiceRanges(module,samples);
+  const ranges = singleLine ? [[0,samples.length]] : voiceRanges(module,samples);
   const rows = [];
   const pad = Math.round(.10 * RATE);
   for (let index=0;index<ranges.length;index++) {
-    progress("正在识别第 " + (index+1) + "／" + ranges.length + " 段对白");
+    if (!singleLine) progress("正在识别第 " + (index+1) + "／" + ranges.length + " 段对白");
     const [first,last] = ranges[index];
     const clipStartsWithinLine = index === 0 && first < RATE * .65;
     const start = clipStartsWithinLine ? 0 : Math.max(first-pad,index ? ranges[index-1][1] : 0);
@@ -196,9 +196,9 @@ function decode(module,samples,language) {
   return rows;
 }
 
-self.onmessage = async ({data:{samples,language}}) => {
+self.onmessage = async ({data:{samples,language,singleLine}}) => {
   try {
-    const rows = raiseQuietAudio(samples) ? decode(await initialize(),samples,language) : [];
+    const rows = raiseQuietAudio(samples) ? decode(await initialize(),samples,language,singleLine) : [];
     self.postMessage({kind:"result",rows});
   } catch (error) {
     self.postMessage({kind:"error",message:error instanceof Error ? error.message : "浏览器无法完成语音识别。"});

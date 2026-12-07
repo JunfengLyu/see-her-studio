@@ -7,14 +7,16 @@ const sampleLines = [
 ];
 const sourceVideo = $("input-video");
 const resultVideo = $("result-video");
+const voicePreview = $("voice-preview");
 const cards = [...document.querySelectorAll("[data-role]")];
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const state = {
   mode:"voice", language:"zh", file:null, demo:false, objectUrl:null, sourceUrl:null,
   job:null, library:null, rows:[], active:null, role:"spring", assignments:{},
-  pending:false, result:null, compare:"output"
+  pending:false, result:null, compare:"output", voiceProject:null, previewUrl:null
 };
 let stopTime = null;
+let previewRange = null;
 
 function pressed(button, on) {
   button.classList.toggle("selected", on);
@@ -48,12 +50,18 @@ function roleReady(id) {
   return !isLocal || !!state.library?.find(r => r.id === id)?.voice_ready;
 }
 
+function usesAssignments() {
+  return isLocal || !state.demo;
+}
+
+function lineRole(row) {
+  if (!row || row.overlap > .2) return null;
+  return usesAssignments() ? state.assignments[row.id] : state.role;
+}
+
 function updateLines() {
   const holder = $("lines");
   holder.replaceChildren();
-  const playbackOnly = !isLocal && !state.demo;
-  $("lines-title").textContent = playbackOnly ? "识别出的台词" : "选择要替换的台词";
-  $("play-line").textContent = playbackOnly ? "回听所选台词" : "试听所选台词";
   $("dialogue").hidden = state.mode !== "voice" || state.rows.length === 0;
   for (const row of state.rows) {
     const entry = document.createElement("button");
@@ -74,6 +82,10 @@ function updateLines() {
     entry.append(copy, assigned);
     pressed(entry, row.id === state.active);
     entry.addEventListener("click", () => {
+      if (state.active !== row.id) {
+        clearPreview();
+        if (state.demo && !isLocal) clearOutput();
+      }
       state.active = row.id;
       if (state.assignments[row.id]) state.role = state.assignments[row.id];
       draw();
@@ -102,13 +114,18 @@ function draw() {
     $(id).disabled = state.pending;
   }
   for (const card of cards) {
-    pressed(card, card.dataset.role === state.role && (!isLocal || !row || !!state.assignments[row.id]));
-    card.disabled = state.pending || !roleReady(card.dataset.role);
+    pressed(card, card.dataset.role === lineRole(row));
+    card.disabled = state.pending || !row || row.overlap > .2 || !roleReady(card.dataset.role);
   }
   const chosenEdit = Object.keys(state.assignments).length > 0;
-  $("assign-note").hidden = !isLocal || !row || !!state.assignments[row.id];
-  $("retain-line").hidden = !isLocal || !row || !state.assignments[row.id];
+  $("assign-note").hidden = !row || !!lineRole(row);
+  $("assign-note").textContent = row?.overlap > .2
+    ? "此处有多人同时说话，保留原声。"
+    : "点选角色剧照，为当前台词指定音色。";
+  $("retain-line").hidden = !usesAssignments() || !row || !lineRole(row);
+  $("retain-line").disabled = state.pending;
   $("play-line").disabled = !row || state.pending;
+  $("preview-voice").disabled = !lineRole(row) || state.pending;
   $("retry-asr").hidden = isLocal || state.mode !== "voice" || !state.file;
   $("retry-asr").disabled = state.pending;
   $("language-note").hidden = state.language !== "yue";
@@ -117,24 +134,39 @@ function draw() {
     : state.demo ? "内置试片为国语。选择自己的影片可识别粤语。"
       : "按粤语识别台词，保留粤语词句。";
   const hasInput = !!state.sourceUrl;
-  const canRun = isLocal ? !!state.job && (!voice || chosenEdit) : state.demo;
-  $("submit-row").hidden = !hasInput || (!isLocal && !state.demo);
+  const canRun = voice ? (usesAssignments() ? chosenEdit && (!isLocal || !!state.job) : !!lineRole(row))
+    : isLocal ? !!state.job : state.demo;
+  $("submit-row").hidden = !hasInput || (voice ? !state.rows.length : !isLocal && !state.demo);
   $("process").disabled = !canRun || state.pending;
-  $("process").textContent = isLocal ? (voice ? "生成换声影片" : "生成画面吻合影片") : "查看吻合结果";
+  $("process").textContent = voice ? "生成换声影片" : isLocal ? "生成画面吻合影片" : "查看吻合结果";
   $("output").hidden = !state.result;
   updateLines();
 }
 
 function clearOutput() {
+  const path = state.result?.path;
   state.result = null;
   resultVideo.pause();
   resultVideo.removeAttribute("src");
   resultVideo.load();
+  if (path?.startsWith("blob:")) URL.revokeObjectURL(path);
+}
+
+function clearPreview() {
+  previewRange = null;
+  voicePreview.pause();
+  voicePreview.removeAttribute("src");
+  voicePreview.load();
+  $("voice-listen").hidden = true;
+  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+  state.previewUrl = null;
 }
 
 function resetJob() {
   state.job = null;
+  state.voiceProject = null;
   setRows([]);
+  clearPreview();
   clearOutput();
 }
 
@@ -185,13 +217,15 @@ async function uploadLocal() {
 
 async function recognizeInBrowser() {
   setRows([]);
+  clearPreview();
+  clearOutput();
   draw();
   const version = new URL(import.meta.url).search;
   const {transcribeVideo} = await import("./browser-asr.js" + version);
   const rows = await transcribeVideo(state.file, state.language, notice);
   setRows(rows);
   notice(rows.length
-    ? "已识别 " + rows.length + " 段台词，可按时码回听。"
+    ? "已识别 " + rows.length + " 段台词。选择台词与角色后，可试听换声。"
     : "未识别到清晰对白。请核对台词语言，或尝试背景音较轻的片段。");
 }
 
@@ -247,9 +281,11 @@ function compareResult(view, position = 0, play = false) {
   else resultVideo.addEventListener("loadedmetadata", () => {resultVideo.currentTime = position;},{once:true});
 }
 
-function showResult(path, download, text) {
+function showResult(path, download, text, filename = "") {
+  clearOutput();
   state.result = {path};
   $("download").href = download;
+  $("download").download = filename;
   $("result-note").textContent = text;
   sourceVideo.pause();
   compareResult("output");
@@ -257,12 +293,72 @@ function showResult(path, download, text) {
   $("output").scrollIntoView({block:"start",behavior:motion.matches ? "auto" : "smooth"});
 }
 
+async function browserProject() {
+  if (!state.voiceProject) {
+    const {createVoiceProject} = await import("./browser-voice.js" + new URL(import.meta.url).search);
+    state.voiceProject = await createVoiceProject(state.file,notice);
+  }
+  return state.voiceProject;
+}
+
+async function renderLocal(body) {
+  state.job = await waitForJob(await request("api/jobs/" + state.job.id + "/render",jsonBody(body)));
+  if (!state.job.output || state.job.error) return null;
+  return "api/jobs/" + state.job.id + "/output";
+}
+
+function demoVoicePath(row,role) {
+  return "media/voice-" + row.id + "-" + roles[role][1] + ".mp4";
+}
+
+async function previewVoice() {
+  const row = activeRow();
+  const role = lineRole(row);
+  if (!role) return;
+  await task(async () => {
+    clearPreview();
+    sourceVideo.pause();
+    resultVideo.pause();
+    let path;
+    let retained = false;
+    if (isLocal) {
+      const result = await renderLocal({edits:state.assignments,channel:true});
+      if (!result) return;
+      path = result + "?v=" + Date.now();
+      retained = state.job.result?.edits?.some(edit =>
+        Math.abs(edit.start - row.start) < .02 && edit.voice_strength === 0);
+    } else if (state.demo) {
+      path = demoVoicePath(row,role);
+    } else {
+      const preview = await (await browserProject()).preview(row,role);
+      retained = preview.retained;
+      path = state.previewUrl = URL.createObjectURL(preview.blob);
+    }
+    previewRange = isLocal || state.demo ? row : null;
+    voicePreview.src = path;
+    $("voice-preview-label").textContent = retained ? "粤语复核未通过，此句保留原声。" : roles[role][0] + " · 换声试听";
+    $("voice-listen").hidden = false;
+    notice();
+    playFrom(voicePreview,previewRange?.start ?? 0);
+  });
+}
+
 async function run() {
   if (!isLocal) {
-    if (!state.demo) return;
+    if (!state.demo) {
+      if (state.mode !== "voice" || !Object.keys(state.assignments).length) return;
+      return task(async () => {
+        voicePreview.pause();
+        const {blob,retained} = await (await browserProject()).export(state.rows,state.assignments);
+        const path = URL.createObjectURL(blob);
+        const filename = state.file.name.replace(/\.[^.]+$/,"") + "-换声.mp4";
+        notice();
+        showResult(path,path,retained ? retained + " 句粤语台词经复核后保留原声。" : "已合成完整影片。",filename);
+      });
+    }
     const row = activeRow();
     const path = state.mode === "voice"
-      ? "media/voice-" + row.id + "-" + roles[state.role][1] + ".mp4"
+      ? demoVoicePath(row,lineRole(row))
       : "media/picture-" + $("film").value + ".mp4";
     const label = state.mode === "voice" ? roles[state.role][0] + " · 国语试片" : $("film").selectedOptions[0].textContent;
     showResult(path, path, label);
@@ -271,9 +367,8 @@ async function run() {
   return task(async () => {
     const body = state.mode === "voice" ? {edits:state.assignments, channel:true}
       : {film:$("film").value, strength:Number($("strength").value)/100};
-    state.job = await waitForJob(await request("api/jobs/" + state.job.id + "/render", jsonBody(body)));
-    if (!state.job.output) return;
-    const path = "api/jobs/" + state.job.id + "/output";
+    const path = await renderLocal(body);
+    if (!path) return;
     const retained = state.job.result?.edits?.filter(edit => edit.voice_strength === 0).length || 0;
     showResult(path + "?v=" + Date.now(), path + "?download=1", retained
       ? retained + " 句粤语台词经复核后保留原声。" : "");
@@ -303,19 +398,26 @@ $("retry-asr").onclick = () => task(recognizeInBrowser);
 $("voice-mode").onclick = () => switchMode("voice");
 $("picture-mode").onclick = () => switchMode("look");
 $("process").onclick = run;
+$("preview-voice").onclick = previewVoice;
 for (const card of cards) card.addEventListener("click", () => {
-  state.role = card.dataset.role;
   const row = activeRow();
-  if (isLocal && row && row.overlap <= .2) state.assignments[row.id] = state.role;
+  if (!row || lineRole(row) === card.dataset.role) return;
+  state.role = card.dataset.role;
+  if (usesAssignments()) state.assignments[row.id] = state.role;
+  clearPreview();
+  clearOutput();
   draw();
 });
 $("retain-line").onclick = () => {
   delete state.assignments[state.active];
+  clearPreview();
+  clearOutput();
   draw();
 };
 $("play-line").onclick = () => {
   const row = activeRow();
   if (!row) return;
+  voicePreview.pause();
   stopTime = row.end;
   playFrom(sourceVideo, row.start);
 };
@@ -323,6 +425,16 @@ sourceVideo.addEventListener("timeupdate", () => {
   if (stopTime !== null && sourceVideo.currentTime >= stopTime) {
     sourceVideo.pause();
     stopTime = null;
+  }
+});
+voicePreview.addEventListener("timeupdate", () => {
+  if (previewRange && voicePreview.currentTime >= previewRange.end) voicePreview.pause();
+});
+voicePreview.addEventListener("play", () => {
+  sourceVideo.pause();
+  resultVideo.pause();
+  if (previewRange && (voicePreview.currentTime < previewRange.start || voicePreview.currentTime >= previewRange.end)) {
+    voicePreview.currentTime = previewRange.start;
   }
 });
 sourceVideo.addEventListener("loadstart", () => { stopTime = null; });
@@ -337,6 +449,7 @@ for (const radio of document.querySelectorAll("[name=language]")) radio.addEvent
   state.language = radio.value;
   if (isLocal && state.job?.mode === "voice") await task(async () => {
     setRows([]);
+    clearPreview();
     clearOutput();
     state.job = await waitForJob(await request("api/jobs/" + state.job.id + "/analyse",jsonBody({language:state.language})));
     setRows(state.job.rows);

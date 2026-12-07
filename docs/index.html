@@ -6,8 +6,9 @@
   <meta name="theme-color" content="#f6f3ec">
   <meta name="description" content="《看见她们》中国电影史课程项目，探索经典电影的角色声音与画面质感。">
   <title>看见她们 · 音画工作台</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js?v=2"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="importmap">{"imports":{"mediabunny":"./vendor/asr/mediabunny.mjs"}}</script>
+  <script type="module" src="app.js?v=3"></script>
 </head>
 <body>
   <header class="mast">
@@ -74,7 +75,7 @@
         </div>
       </div>
       <div class="upload-footer">
-        <span id="upload-note">影片和台词识别在浏览器内处理。即时换声和画面生成在本地工作台运行。</span>
+        <span id="upload-note">台词识别、换声和导出在浏览器内完成 · 最长 10 分钟</span>
         <div class="upload-actions">
           <button class="text-button" id="retry-asr" type="button" hidden>重新识别</button>
           <button class="text-button" id="use-demo" type="button">使用内置试片</button>
@@ -117,7 +118,14 @@
           </div>
           <div id="lines" role="group" aria-label="台词"></div>
           <p id="assign-note" class="language-note" hidden>点选角色剧照，为当前台词指定音色。</p>
-          <button id="play-line" class="text-button" type="button">试听所选台词</button>
+          <div class="line-actions">
+            <button id="play-line" class="text-button" type="button">回听原声</button>
+            <button id="preview-voice" class="primary" type="button">试听换声</button>
+          </div>
+          <div class="voice-listen" id="voice-listen" hidden>
+            <p id="voice-preview-label" class="language-note"></p>
+            <audio id="voice-preview" controls preload="metadata" aria-label="换声试听"></audio>
+          </div>
         </section>
       </section>
 
@@ -139,7 +147,7 @@
       </section>
 
       <div class="submit-row" id="submit-row" hidden>
-        <button class="primary" type="button" id="process">查看吻合结果</button>
+        <button class="primary" type="button" id="process">生成换声影片</button>
       </div>
 
       <section class="output" id="output" aria-labelledby="result-title" hidden>

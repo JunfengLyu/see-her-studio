@@ -36,7 +36,7 @@ async function decodeTrack(file) {
     if (!await audio.canDecode()) throw new Error("Audio codec unavailable");
     const video = await input.getPrimaryVideoTrack();
     const tracks = video ? [video, audio] : [audio];
-    const origin = await input.getFirstTimestamp(tracks);
+    const origin = Math.max(0,await input.getFirstTimestamp(tracks));
     const end = await input.computeDuration(tracks);
     const samples = new Float32Array(checkedLength(end - origin));
     const sink = new AudioBufferSink(audio);
@@ -53,29 +53,31 @@ async function decodeTrack(file) {
 }
 
 async function decodeAudio(file) {
-  // For small clips, decode and resample the full track in one pass.
-  if (file.size <= 96 * 1024**2 && typeof OfflineAudioContext === "function") {
-    try {
-      const context = new OfflineAudioContext(1,1,RATE);
-      const audio = await context.decodeAudioData(await file.arrayBuffer());
-      const samples = new Float32Array(checkedLength(audio.duration));
-      mono(audio,samples,0);
-      return samples;
-    } catch (error) {
-      if (error instanceof MediaError) throw error;
-    }
-  }
   try {
     return await decodeTrack(file);
   } catch (error) {
     if (error instanceof MediaError) throw error;
+    if (file.size <= 96 * 1024**2 && typeof OfflineAudioContext === "function") {
+      try {
+        const context = new OfflineAudioContext(1,1,RATE);
+        const audio = await context.decodeAudioData(await file.arrayBuffer());
+        const samples = new Float32Array(checkedLength(audio.duration));
+        mono(audio,samples,0);
+        return samples;
+      } catch (fallbackError) {
+        if (fallbackError instanceof MediaError) throw fallbackError;
+      }
+    }
     throw new Error("浏览器暂时无法解码这段音轨。请试用含 AAC 音轨的 MP4，或在本地工作台识别。");
   }
 }
 
 export async function transcribeVideo(file, language, report) {
   report("正在读取影片音轨");
-  const samples = await decodeAudio(file);
+  return recognizeSamples(await decodeAudio(file),language,report);
+}
+
+export async function recognizeSamples(samples, language, report, singleLine = false) {
   if (!worker) {
     const script = new URL("./transcribe-worker.js",import.meta.url);
     script.search = new URL(import.meta.url).search;
@@ -92,6 +94,6 @@ export async function transcribeVideo(file, language, report) {
       worker = undefined;
       reject(new Error("浏览器未能启动语音识别。可以重试，或在本地工作台识别。"));
     };
-    worker.postMessage({samples,language},[samples.buffer]);
+    worker.postMessage({samples,language,singleLine},[samples.buffer]);
   });
 }
